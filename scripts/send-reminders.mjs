@@ -27,6 +27,7 @@ const DRY_RUN = args.has('--dry-run');
 const USE_SEED = args.has('--seed');
 const FORCE = args.has('--force') || process.env.FORCE_SEND === 'true'; // send even when no one is due (for testing)
 const THIS_WEEK_MIN_PRIORITY = 60; // same cut-off as "Do this week" on the Reach Out page
+const LATER_SHOWN = 5; // how many "When you have time" people to include
 
 try {
   process.loadEnvFile('.env');
@@ -85,7 +86,9 @@ async function loadFromSupabase(ownerEmail) {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-function renderEmail(thisWeek, laterCount) {
+function renderEmail(thisWeek, later) {
+  const laterCount = later.length;
+  const laterShown = later.slice(0, LATER_SHOWN);
   const groups = SUGGESTION_GROUPS
     .map((g) => ({ ...g, items: thisWeek.filter((s) => s.kind === g.kind) }))
     .filter((g) => g.items.length);
@@ -110,11 +113,16 @@ function renderEmail(thisWeek, laterCount) {
     <h2 style="font-size:15px;margin:24px 0 4px;color:#111827">${esc(g.label)} (${g.items.length})</h2>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${g.items.map(card).join('')}</table>`).join('');
 
+  const laterSection = laterShown.length ? `
+    <h2 style="font-size:15px;margin:32px 0 4px;color:#111827">When you have time (${laterShown.length === laterCount ? laterCount : `top ${laterShown.length} of ${laterCount}`})</h2>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${laterShown.map(card).join('')}</table>` : '';
+
   const html = `<!doctype html><html><body style="margin:0;background:#f9fafb">
   <div style="max-width:600px;margin:0 auto;padding:24px 16px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111827">
     <h1 style="font-size:20px;margin:0 0 4px">Who to reach out to this week</h1>
-    <p style="color:#6b7280;margin:0 0 8px;font-size:14px">${thisWeek.length} ${thisWeek.length === 1 ? 'person' : 'people'} to contact${laterCount ? `, plus ${laterCount} more when you have time` : ''}.</p>
-    ${thisWeek.length ? sections : '<p style="font-size:15px;margin:24px 0">You’re all caught up. No one is due this week. 🎉</p>'}
+    <p style="color:#6b7280;margin:0 0 8px;font-size:14px">${thisWeek.length} ${thisWeek.length === 1 ? 'person' : 'people'} due this week${laterCount ? `, ${laterCount} more when you have time` : ''}.</p>
+    ${thisWeek.length ? sections : '<p style="font-size:15px;margin:24px 0">No one is due this week. 🎉</p>'}
+    ${laterSection}
     <p style="margin-top:28px;font-size:13px;color:#6b7280">
       <a href="${SITE_URL}#/reach-out" style="color:#2563eb">Open Reach Out</a> to snooze people or see the full list.
       Logging an interaction or snoozing someone takes them off next week's email.
@@ -129,7 +137,9 @@ function renderEmail(thisWeek, laterCount) {
       ...g.items.map((s) => `- ${s.profile.person.name}: ${s.title}. ${s.detail}`),
       '',
     ]),
-    laterCount ? `Plus ${laterCount} more when you have time.` : '',
+    ...(laterShown.length
+      ? [`WHEN YOU HAVE TIME (${laterShown.length === laterCount ? laterCount : `top ${laterShown.length} of ${laterCount}`})`, ...laterShown.map((s) => `- ${s.profile.person.name}: ${s.title}. ${s.detail}`), '']
+      : []),
     `Open Reach Out: ${SITE_URL}#/reach-out`,
   ].join('\n');
 
@@ -149,19 +159,22 @@ async function main() {
     return !(until && until > t);
   });
   const thisWeek = active.filter((s) => s.priority >= THIS_WEEK_MIN_PRIORITY);
-  const laterCount = active.length - thisWeek.length;
+  // "Give it space" people aren't worth a nudge in the email
+  const later = active.filter((s) => s.priority < THIS_WEEK_MIN_PRIORITY && s.kind !== 'cooling');
 
-  console.log(`${people.length} people, ${valid.length} interactions -> ${thisWeek.length} to contact this week, ${laterCount} later.`);
+  console.log(`${people.length} people, ${valid.length} interactions -> ${thisWeek.length} to contact this week, ${later.length} later.`);
 
-  if (!thisWeek.length && !FORCE) {
-    console.log('Nothing due this week, so no email was sent.');
+  if (!thisWeek.length && !later.length && !FORCE) {
+    console.log('No one to suggest this week, so no email was sent.');
     return;
   }
 
-  const { html, text } = renderEmail(thisWeek, laterCount);
+  const { html, text } = renderEmail(thisWeek, later);
   const subject = thisWeek.length
     ? `Reach out this week: ${thisWeek.length} ${thisWeek.length === 1 ? 'person' : 'people'}`
-    : 'Reach out this week: all caught up';
+    : later.length
+      ? `Reach out this week: nothing due, ${later.length} when you have time`
+      : 'Reach out this week: all caught up';
 
   if (DRY_RUN) {
     await writeFile('reminder-preview.html', html);

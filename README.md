@@ -48,7 +48,7 @@ Then it suggests one next step per person: an overdue planned follow-up, an upco
 
 ## Weekly email reminders
 
-Every Monday at 7am Eastern, a GitHub Action (`.github/workflows/reminders.yml`) runs `scripts/send-reminders.mjs`. It reads your data from Supabase, runs the same Reach Out logic as the site, and emails you the "Do this week" list from your Gmail. Snoozed people are left out, and nothing is sent in a week when no one is due.
+Every Monday at 7am Eastern, a GitHub Action (`.github/workflows/reminders.yml`) runs `scripts/send-reminders.mjs`. It reads your data from Supabase, runs the same Reach Out logic as the site, and emails you the "Do this week" list plus the top 5 "When you have time" people from your Gmail. Snoozed people and "Give it space" people are left out, and nothing is sent when there is no one to suggest.
 
 One-time setup, as repo secrets under **Settings → Secrets and variables → Actions**:
 
