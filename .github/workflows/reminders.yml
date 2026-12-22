@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '0 12 * * 1' # Mondays 12:00 UTC = 7am Eastern (8am in summer)
   workflow_dispatch: # "Run workflow" button on the Actions tab, for a test send
+    inputs:
+      force:
+        description: Send even if no one is due this week
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,3 +33,4 @@ jobs:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           REMINDER_TO: ${{ secrets.REMINDER_TO }}
+          FORCE_SEND: ${{ inputs.force }}

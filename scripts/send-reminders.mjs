@@ -15,6 +15,7 @@
 // Local test without sending anything:
 //   node scripts/send-reminders.mjs --dry-run            (reads Supabase, writes reminder-preview.html)
 //   node scripts/send-reminders.mjs --dry-run --seed     (uses src/data/seed.json instead)
+// Add --force to send even when no one is due (the Actions "Run workflow" button has a checkbox for this).
 import { readFile, writeFile } from 'node:fs/promises';
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
@@ -24,6 +25,7 @@ import { todayISO, formatDate } from '../src/lib/dates.js';
 const args = new Set(process.argv.slice(2));
 const DRY_RUN = args.has('--dry-run');
 const USE_SEED = args.has('--seed');
+const FORCE = args.has('--force') || process.env.FORCE_SEND === 'true'; // send even when no one is due (for testing)
 const THIS_WEEK_MIN_PRIORITY = 60; // same cut-off as "Do this week" on the Reach Out page
 
 try {
@@ -112,7 +114,7 @@ function renderEmail(thisWeek, laterCount) {
   <div style="max-width:600px;margin:0 auto;padding:24px 16px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111827">
     <h1 style="font-size:20px;margin:0 0 4px">Who to reach out to this week</h1>
     <p style="color:#6b7280;margin:0 0 8px;font-size:14px">${thisWeek.length} ${thisWeek.length === 1 ? 'person' : 'people'} to contact${laterCount ? `, plus ${laterCount} more when you have time` : ''}.</p>
-    ${sections}
+    ${thisWeek.length ? sections : '<p style="font-size:15px;margin:24px 0">You’re all caught up. No one is due this week. 🎉</p>'}
     <p style="margin-top:28px;font-size:13px;color:#6b7280">
       <a href="${SITE_URL}#/reach-out" style="color:#2563eb">Open Reach Out</a> to snooze people or see the full list.
       Logging an interaction or snoozing someone takes them off next week's email.
@@ -151,13 +153,15 @@ async function main() {
 
   console.log(`${people.length} people, ${valid.length} interactions -> ${thisWeek.length} to contact this week, ${laterCount} later.`);
 
-  if (!thisWeek.length) {
+  if (!thisWeek.length && !FORCE) {
     console.log('Nothing due this week, so no email was sent.');
     return;
   }
 
   const { html, text } = renderEmail(thisWeek, laterCount);
-  const subject = `Reach out this week: ${thisWeek.length} ${thisWeek.length === 1 ? 'person' : 'people'}`;
+  const subject = thisWeek.length
+    ? `Reach out this week: ${thisWeek.length} ${thisWeek.length === 1 ? 'person' : 'people'}`
+    : 'Reach out this week: all caught up';
 
   if (DRY_RUN) {
     await writeFile('reminder-preview.html', html);
