@@ -1,0 +1,30 @@
+# Emails you the "Do this week" Reach Out list every Monday morning.
+# Needs repo secrets: SUPABASE_SERVICE_ROLE_KEY, GMAIL_ADDRESS, GMAIL_APP_PASSWORD
+# (optional: REMINDER_TO). See scripts/send-reminders.mjs.
+name: Weekly reach-out reminder
+
+on:
+  schedule:
+    - cron: '0 12 * * 1' # Mondays 12:00 UTC = 7am Eastern (8am in summer)
+  workflow_dispatch: # "Run workflow" button on the Actions tab, for a test send
+
+permissions:
+  contents: read
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/send-reminders.mjs
+        env:
+          TZ: America/New_York # so "today" and "days ago" match your calendar
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          REMINDER_TO: ${{ secrets.REMINDER_TO }}
